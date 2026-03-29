@@ -1,0 +1,167 @@
+---
+title: "TradingGraph"
+description: "Main orchestrator class for the QuantAgent multi-agent trading system."
+---
+
+`TradingGraph` is the top-level entry point for running QuantAgent analysis. It initializes the language models, the `TechnicalTools` toolkit, and the compiled LangGraph `StateGraph` that wires together the Indicator, Pattern, Trend, and Decision agents.
+
+## Constructor
+
+```python
+TradingGraph(config=None)
+```
+
+<ParamField path="config" type="dict" default="DEFAULT_CONFIG">
+  Optional configuration dictionary. When `None`, `DEFAULT_CONFIG` is used. Accepts the following keys:
+
+  | Key | Type | Default | Description |
+  |-----|------|---------|-------------|
+  | `agent_llm_provider` | `str` | `"openai"` | Provider for per-agent LLMs (`"openai"`, `"anthropic"`, or `"qwen"`). |
+  | `agent_llm_model` | `str` | `"gpt-4o-mini"` | Model name for the agent LLM. |
+  | `agent_llm_temperature` | `float` | `0.1` | Sampling temperature for the agent LLM. |
+  | `graph_llm_provider` | `str` | `"openai"` | Provider for the vision/graph LLM. |
+  | `graph_llm_model` | `str` | `"gpt-4o"` | Model name for the graph LLM. Must be vision-capable. |
+  | `graph_llm_temperature` | `float` | `0.1` | Sampling temperature for the graph LLM. |
+  | `api_key` | `str` | — | OpenAI API key. Falls back to `OPENAI_API_KEY` env var. |
+  | `anthropic_api_key` | `str` | — | Anthropic API key. Falls back to `ANTHROPIC_API_KEY` env var. |
+  | `qwen_api_key` | `str` | — | Qwen (DashScope) API key. Falls back to `DASHSCOPE_API_KEY` env var. |
+</ParamField>
+
+<Note>
+  `graph_llm_model` must be a vision-capable model. The Pattern and Trend agents pass base64-encoded chart images to this LLM for visual analysis.
+</Note>
+
+## Attributes
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `config` | `dict` | Active configuration dictionary. |
+| `agent_llm` | `BaseChatModel` | LLM instance used by the Pattern and Trend agents for the tool-dispatch step (chart generation). |
+| `graph_llm` | `BaseChatModel` | Primary LLM instance used by the Indicator agent (tool calling and report), the Pattern and Trend agents (vision analysis), and the Decision agent (trade synthesis). Must be vision-capable. |
+| `toolkit` | `TechnicalTools` | Toolkit providing all indicator and charting tools. |
+| `graph` | `CompiledStateGraph` | The compiled LangGraph graph. Call `.invoke()` on this to run a full analysis. |
+
+## `graph.invoke(initial_state)`
+
+Runs all four agents in sequence (Indicator → Pattern → Trend → Decision) and returns the completed state dictionary.
+
+### Parameters
+
+<ParamField path="initial_state" type="dict" required>
+  The starting state passed into the graph. Required keys:
+
+  <Expandable title="initial_state keys">
+    <ParamField path="kline_data" type="dict" required>
+      OHLCV data dictionary with keys `Datetime`, `Open`, `High`, `Low`, and `Close`, each holding a list of values.
+    </ParamField>
+
+    <ParamField path="analysis_results" type="str | None" required>
+      Pass `None` on the first invocation. Used internally to carry intermediate results.
+    </ParamField>
+
+    <ParamField path="messages" type="list" required>
+      Initial LangChain message list. Pass an empty list `[]` to start a fresh conversation.
+    </ParamField>
+
+    <ParamField path="time_frame" type="str" required>
+      The candlestick interval (e.g., `"1min"`, `"15min"`, `"4hour"`, `"1d"`). Used in agent prompts to set context.
+    </ParamField>
+
+    <ParamField path="stock_name" type="str" required>
+      Ticker or asset name (e.g., `"BTC"`, `"AAPL"`). Used in the Decision agent's prompt.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Return value
+
+Returns the final `IndicatorAgentState` dictionary. Key output fields:
+
+<ResponseField name="final_trade_decision" type="str">
+  JSON string containing the trade decision. Fields: `forecast_horizon`, `decision` (`LONG` or `SHORT`), `justification`, and `risk_reward_ratio`.
+</ResponseField>
+
+<ResponseField name="indicator_report" type="str">
+  Narrative report from the Indicator agent summarizing RSI, MACD, Stochastic, ROC, and Williams %R values.
+</ResponseField>
+
+<ResponseField name="pattern_report" type="str">
+  Narrative report from the Pattern agent identifying classical candlestick formations.
+</ResponseField>
+
+<ResponseField name="trend_report" type="str">
+  Narrative report from the Trend agent describing support/resistance lines and directional bias.
+</ResponseField>
+
+## `update_api_key(api_key, provider='openai')`
+
+Updates the API key in both `self.config` and the corresponding environment variable, then calls `refresh_llms()` to rebuild all LLM objects.
+
+<ParamField path="api_key" type="str" required>
+  The new API key value.
+</ParamField>
+
+<ParamField path="provider" type="str" default="openai">
+  The provider whose key to update. One of `"openai"`, `"anthropic"`, or `"qwen"`.
+</ParamField>
+
+## `refresh_llms()`
+
+Recreates `agent_llm`, `graph_llm`, the `SetGraph` instance, and the compiled `graph` from the current `self.config`. Call this after manually modifying `self.config` to apply the changes.
+
+## Example
+
+```python
+import yfinance as yf
+from trading_graph import TradingGraph
+
+# Download recent 4-hour BTC/USD data
+ticker = yf.Ticker("BTC-USD")
+df = ticker.history(period="7d", interval="1h").tail(30)
+df.index.name = "Datetime"
+df = df.reset_index()[["Datetime", "Open", "High", "Low", "Close"]]
+df["Datetime"] = df["Datetime"].astype(str)
+kline_data = df.to_dict(orient="list")
+
+# Initialize with a custom config
+config = {
+    "agent_llm_provider": "openai",
+    "agent_llm_model": "gpt-4o-mini",
+    "graph_llm_provider": "openai",
+    "graph_llm_model": "gpt-4o",
+    "agent_llm_temperature": 0.1,
+    "graph_llm_temperature": 0.1,
+    "api_key": "sk-...",
+}
+tg = TradingGraph(config=config)
+
+# Build the initial state
+initial_state = {
+    "kline_data": kline_data,
+    "analysis_results": None,
+    "messages": [],
+    "time_frame": "1h",
+    "stock_name": "BTC-USD",
+}
+
+# Run the full multi-agent pipeline
+final_state = tg.graph.invoke(initial_state)
+
+import json
+decision = json.loads(final_state["final_trade_decision"])
+print(decision["decision"])         # "LONG" or "SHORT"
+print(decision["justification"])
+print(final_state["indicator_report"])
+print(final_state["pattern_report"])
+print(final_state["trend_report"])
+```
+
+### Updating the API key at runtime
+
+```python
+# Switch to Anthropic mid-session
+tg.update_api_key("sk-ant-...", provider="anthropic")
+tg.config["agent_llm_model"] = "claude-haiku-4-5-20251001"
+tg.config["graph_llm_model"] = "claude-haiku-4-5-20251001"
+tg.refresh_llms()
+```

@@ -1,0 +1,113 @@
+---
+title: "Configuration overview"
+description: "All configuration options for QuantAgent, including LLM models, providers, temperatures, and API keys."
+---
+
+QuantAgent ships with a `DEFAULT_CONFIG` dictionary that controls which LLM models and providers are used across the multi-agent system. You can override any or all of these values by passing a `config` dict when instantiating `TradingGraph`.
+
+```python
+from trading_graph import TradingGraph
+
+graph = TradingGraph(config={
+    "agent_llm_provider": "anthropic",
+    "agent_llm_model": "claude-haiku-4-5-20251001",
+    "graph_llm_provider": "anthropic",
+    "graph_llm_model": "claude-haiku-4-5-20251001",
+    "anthropic_api_key": "sk-ant-...",
+})
+```
+
+Any key you omit falls back to the default value shown below.
+
+## Default configuration
+
+```python
+DEFAULT_CONFIG = {
+    "agent_llm_model": "gpt-4o-mini",
+    "graph_llm_model": "gpt-4o",
+    "agent_llm_provider": "openai",
+    "graph_llm_provider": "openai",
+    "agent_llm_temperature": 0.1,
+    "graph_llm_temperature": 0.1,
+    "api_key": "sk-",
+    "anthropic_api_key": "sk-",
+    "qwen_api_key": "sk-",
+}
+```
+
+## Config options
+
+### Model selection
+
+<ParamField path="agent_llm_model" type="string" default="gpt-4o-mini">
+  The model used by the Indicator, Pattern, and Trend agents. These agents perform focused sub-tasks and can use a lighter, cheaper model. Must support image inputs because Pattern and Trend agents pass chart images. See [Model selection](/configuration/model-selection) for per-provider defaults.
+</ParamField>
+
+<ParamField path="graph_llm_model" type="string" default="gpt-4o">
+  The model used by the Decision agent (graph-level logic). This model synthesizes all sub-agent reports into a final trade decision and should be a more capable model. See [Model selection](/configuration/model-selection) for per-provider defaults.
+</ParamField>
+
+### Provider selection
+
+<ParamField path="agent_llm_provider" type="string" default="openai">
+  LLM provider for the agent model. Accepted values: `"openai"`, `"anthropic"`, `"qwen"`.
+</ParamField>
+
+<ParamField path="graph_llm_provider" type="string" default="openai">
+  LLM provider for the graph/decision model. Accepted values: `"openai"`, `"anthropic"`, `"qwen"`.
+</ParamField>
+
+<Note>
+  You can mix providers — for example, use `"qwen"` for agents and `"openai"` for graph logic. Each provider is initialized with its own API key.
+</Note>
+
+### Temperature
+
+<ParamField path="agent_llm_temperature" type="number" default="0.1">
+  Sampling temperature for agent LLM responses. Kept low (0.1) by default to produce consistent, deterministic technical analysis. Valid range: `0.0`–`2.0`.
+</ParamField>
+
+<ParamField path="graph_llm_temperature" type="number" default="0.1">
+  Sampling temperature for graph/decision LLM responses. Kept low (0.1) by default. Valid range: `0.0`–`2.0`.
+</ParamField>
+
+### API keys
+
+<ParamField path="api_key" type="string">
+  Your OpenAI API key. If omitted or set to the placeholder `"sk-"`, QuantAgent falls back to the `OPENAI_API_KEY` environment variable. See [API keys](/configuration/api-keys).
+</ParamField>
+
+<ParamField path="anthropic_api_key" type="string">
+  Your Anthropic API key. Falls back to the `ANTHROPIC_API_KEY` environment variable. Required only when `agent_llm_provider` or `graph_llm_provider` is `"anthropic"`. See [API keys](/configuration/api-keys).
+</ParamField>
+
+<ParamField path="qwen_api_key" type="string">
+  Your Qwen/DashScope API key. Falls back to the `DASHSCOPE_API_KEY` environment variable. Required only when `agent_llm_provider` or `graph_llm_provider` is `"qwen"`. See [API keys](/configuration/api-keys).
+</ParamField>
+
+## Passing config to TradingGraph
+
+`TradingGraph` accepts an optional `config` dict. When provided, it replaces the entire default config — so supply all keys you want to customize:
+
+```python
+from trading_graph import TradingGraph
+
+config = {
+    "agent_llm_model": "gpt-4o-mini",
+    "graph_llm_model": "gpt-4o",
+    "agent_llm_provider": "openai",
+    "graph_llm_provider": "openai",
+    "agent_llm_temperature": 0.1,
+    "graph_llm_temperature": 0.1,
+    "api_key": "sk-...",
+}
+
+trading_graph = TradingGraph(config=config)
+```
+
+When `config` is `None`, `TradingGraph` uses a copy of `DEFAULT_CONFIG`:
+
+```python
+# Uses DEFAULT_CONFIG
+trading_graph = TradingGraph()
+```

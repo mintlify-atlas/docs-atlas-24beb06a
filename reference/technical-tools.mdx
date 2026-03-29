@@ -1,0 +1,247 @@
+---
+title: "TechnicalTools"
+description: "Static tool methods for computing technical indicators and generating chart images."
+---
+
+`TechnicalTools` is a class in `graph_util.py` that exposes all indicator computations and chart generation functions as LangChain `@tool`-decorated static methods. The agents call these tools directly by name during their execution loop.
+
+## `kline_data` format
+
+All methods accept a `kline_data` argument. This must be a dictionary where each key maps to a list of numeric (or datetime string) values with the same length:
+
+```python
+kline_data = {
+    "Datetime": ["2024-01-01 09:00:00", "2024-01-01 09:15:00", ...],
+    "Open":  [100.5, 101.2, ...],
+    "High":  [102.0, 103.1, ...],
+    "Low":   [99.8,  100.5, ...],
+    "Close": [101.3, 102.4, ...],
+}
+```
+
+<Note>
+  Methods that only use closing prices (`compute_rsi`, `compute_macd`, `compute_roc`) require at minimum a `Close` key. Methods that compute range-based indicators (`compute_stoch`, `compute_willr`, `generate_trend_image`) also require `High` and `Low`.
+</Note>
+
+---
+
+## Indicator tools
+
+### `compute_rsi`
+
+```python
+TechnicalTools.compute_rsi(kline_data, period=14)
+```
+
+Computes the Relative Strength Index (RSI) using TA-Lib.
+
+<ParamField path="kline_data" type="dict" required>
+  OHLCV dictionary. Only the `Close` key is used.
+</ParamField>
+
+<ParamField path="period" type="int" default="14">
+  Lookback period for the RSI calculation.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="rsi" type="List[float]">
+  Last 28 RSI values, rounded to 2 decimal places. `NaN` values are filled with `0`.
+</ResponseField>
+
+---
+
+### `compute_macd`
+
+```python
+TechnicalTools.compute_macd(kline_data, fastperiod=12, slowperiod=26, signalperiod=9)
+```
+
+Computes the Moving Average Convergence Divergence (MACD) using TA-Lib.
+
+<ParamField path="kline_data" type="dict" required>
+  OHLCV dictionary. Only the `Close` key is used.
+</ParamField>
+
+<ParamField path="fastperiod" type="int" default="12">
+  Fast EMA period.
+</ParamField>
+
+<ParamField path="slowperiod" type="int" default="26">
+  Slow EMA period.
+</ParamField>
+
+<ParamField path="signalperiod" type="int" default="9">
+  Signal line EMA period.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="macd" type="List[float]">
+  Full MACD line series, rounded to 2 decimal places.
+</ResponseField>
+
+<ResponseField name="macd_signal" type="List[float]">
+  Last 28 signal line values, rounded to 2 decimal places.
+</ResponseField>
+
+<ResponseField name="macd_hist" type="List[float]">
+  Last 28 histogram values (MACD minus signal), rounded to 2 decimal places.
+</ResponseField>
+
+---
+
+### `compute_stoch`
+
+```python
+TechnicalTools.compute_stoch(kline_data)
+```
+
+Computes the Stochastic Oscillator %K and %D using TA-Lib with fixed parameters: `fastk_period=14`, `slowk_period=3`, `slowd_period=3`.
+
+<ParamField path="kline_data" type="dict" required>
+  OHLCV dictionary. Uses `High`, `Low`, and `Close` keys.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="stoch_k" type="List[float]">
+  Last 28 slow %K values, rounded to 2 decimal places.
+</ResponseField>
+
+<ResponseField name="stoch_d" type="List[float]">
+  Last 28 slow %D values, rounded to 2 decimal places.
+</ResponseField>
+
+---
+
+### `compute_roc`
+
+```python
+TechnicalTools.compute_roc(kline_data, period=10)
+```
+
+Computes the Rate of Change (ROC) indicator using TA-Lib.
+
+<ParamField path="kline_data" type="dict" required>
+  OHLCV dictionary. Only the `Close` key is used.
+</ParamField>
+
+<ParamField path="period" type="int" default="10">
+  Number of periods over which to calculate ROC.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="roc" type="List[float]">
+  Last 28 ROC values, rounded to 2 decimal places.
+</ResponseField>
+
+---
+
+### `compute_willr`
+
+```python
+TechnicalTools.compute_willr(kline_data, period=14)
+```
+
+Computes the Williams %R indicator using TA-Lib.
+
+<ParamField path="kline_data" type="dict" required>
+  OHLCV dictionary. Uses `High`, `Low`, and `Close` keys.
+</ParamField>
+
+<ParamField path="period" type="int" default="14">
+  Lookback period for the Williams %R calculation.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="willr" type="List[float]">
+  Last 28 Williams %R values, rounded to 2 decimal places. Values range from −100 to 0.
+</ResponseField>
+
+---
+
+## Chart generation tools
+
+### `generate_kline_image`
+
+```python
+TechnicalTools.generate_kline_image(kline_data)
+```
+
+Generates a candlestick (K-line) chart from the most recent 40 candles in `kline_data`. Saves the chart locally as `kline_chart.png` and returns it as a base64-encoded PNG string.
+
+<ParamField path="kline_data" type="dict" required>
+  OHLCV dictionary with keys `Datetime`, `Open`, `High`, `Low`, and `Close`.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="pattern_image" type="str">
+  Base64-encoded PNG string of the candlestick chart. Pass this directly as a `data:image/png;base64,...` URL to a vision LLM.
+</ResponseField>
+
+<ResponseField name="pattern_image_description" type="str">
+  Fixed description string: `"Candlestick chart saved locally and returned as base64 string."`.
+</ResponseField>
+
+---
+
+### `generate_trend_image`
+
+```python
+TechnicalTools.generate_trend_image(kline_data)
+```
+
+Generates a candlestick chart of the most recent 50 candles overlaid with four fitted trendlines: close-based support (blue) and resistance (red), plus high/low-based support and resistance (white). Saves the chart as `trend_graph.png` and returns it as a base64-encoded PNG.
+
+<ParamField path="kline_data" type="dict" required>
+  OHLCV dictionary with keys `Datetime`, `Open`, `High`, `Low`, and `Close`.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="trend_image" type="str">
+  Base64-encoded PNG string of the trendline-annotated candlestick chart.
+</ResponseField>
+
+<ResponseField name="trend_image_description" type="str">
+  Fixed description string: `"Trend-enhanced candlestick chart with support/resistance lines."`.
+</ResponseField>
+
+---
+
+## Usage example
+
+You can call the tools directly outside of an agent for testing or preprocessing:
+
+```python
+import pandas as pd
+import json
+from graph_util import TechnicalTools
+
+# Load your OHLCV data
+df = pd.read_csv("btc_15min.csv")
+kline_data = df[["Datetime", "Open", "High", "Low", "Close"]].to_dict(orient="list")
+
+# Compute RSI
+rsi_result = TechnicalTools.compute_rsi.invoke({"kline_data": kline_data})
+print(rsi_result["rsi"])  # last 28 RSI values
+
+# Compute MACD
+macd_result = TechnicalTools.compute_macd.invoke({"kline_data": kline_data})
+print(macd_result["macd_hist"])  # last 28 histogram values
+
+# Generate a kline chart
+chart_result = TechnicalTools.generate_kline_image.invoke({"kline_data": kline_data})
+# Write to disk for inspection
+import base64
+with open("preview.png", "wb") as f:
+    f.write(base64.b64decode(chart_result["pattern_image"]))
+```
+
+<Warning>
+  Because these methods are decorated with `@tool`, you must call them via `.invoke(args_dict)` rather than calling them directly as regular functions.
+</Warning>

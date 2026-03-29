@@ -1,0 +1,182 @@
+---
+title: "API keys"
+description: "How to provide API keys for OpenAI, Anthropic, and Qwen providers, including environment variables, config dict, and runtime updates."
+---
+
+QuantAgent requires an API key for whichever LLM provider(s) you configure. You can supply keys in two ways: environment variables or the config dict. The config dict takes precedence; the environment variable is the fallback.
+
+<Warning>
+  Never hardcode API keys directly in source code or commit them to version control. Use environment variables or a secrets manager, and add any `.env` files to `.gitignore`.
+</Warning>
+
+## Method 1: Environment variables
+
+Set the relevant environment variable before starting QuantAgent.
+
+<Tabs>
+  <Tab title="OpenAI">
+    ```bash
+    export OPENAI_API_KEY="sk-..."
+    ```
+
+    QuantAgent reads this via `os.environ.get("OPENAI_API_KEY")` if `config["api_key"]` is not set.
+  </Tab>
+  <Tab title="Anthropic">
+    ```bash
+    export ANTHROPIC_API_KEY="sk-ant-..."
+    ```
+
+    QuantAgent reads this via `os.environ.get("ANTHROPIC_API_KEY")` if `config["anthropic_api_key"]` is not set.
+  </Tab>
+  <Tab title="Qwen">
+    ```bash
+    export DASHSCOPE_API_KEY="sk-..."
+    ```
+
+    QuantAgent reads this via `os.environ.get("DASHSCOPE_API_KEY")` if `config["qwen_api_key"]` is not set.
+  </Tab>
+</Tabs>
+
+## Method 2: Config dict
+
+Pass the key directly in the config dict when instantiating `TradingGraph`. Config values take precedence over environment variables.
+
+<Tabs>
+  <Tab title="OpenAI">
+    ```python
+    from trading_graph import TradingGraph
+
+    trading_graph = TradingGraph(config={
+        "agent_llm_provider": "openai",
+        "graph_llm_provider": "openai",
+        "api_key": "sk-...",
+    })
+    ```
+  </Tab>
+  <Tab title="Anthropic">
+    ```python
+    from trading_graph import TradingGraph
+
+    trading_graph = TradingGraph(config={
+        "agent_llm_provider": "anthropic",
+        "graph_llm_provider": "anthropic",
+        "agent_llm_model": "claude-haiku-4-5-20251001",
+        "graph_llm_model": "claude-haiku-4-5-20251001",
+        "anthropic_api_key": "sk-ant-...",
+    })
+    ```
+  </Tab>
+  <Tab title="Qwen">
+    ```python
+    from trading_graph import TradingGraph
+
+    trading_graph = TradingGraph(config={
+        "agent_llm_provider": "qwen",
+        "graph_llm_provider": "qwen",
+        "agent_llm_model": "qwen3-max",
+        "graph_llm_model": "qwen3-vl-plus",
+        "qwen_api_key": "sk-...",
+    })
+    ```
+  </Tab>
+</Tabs>
+
+## Key lookup order
+
+For each provider, `_get_api_key()` in `trading_graph.py` follows this precedence:
+
+<Steps>
+  <Step title="Config dict">
+    Checks `config["api_key"]` (OpenAI), `config["anthropic_api_key"]` (Anthropic), or `config["qwen_api_key"]` (Qwen).
+  </Step>
+  <Step title="Environment variable">
+    Falls back to `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `DASHSCOPE_API_KEY` respectively.
+  </Step>
+  <Step title="Error">
+    Raises `ValueError` if neither source provides a valid key.
+  </Step>
+</Steps>
+
+## Error messages
+
+If a key is missing or invalid, QuantAgent raises descriptive errors:
+
+| Scenario | Error message |
+|---|---|
+| OpenAI key not found | `"OpenAI API key not found. Please set it using one of these methods..."` |
+| OpenAI placeholder key | `"Please replace the placeholder API key with your actual OpenAI API key."` |
+| Anthropic key not found | `"Anthropic API key not found. Please set it using one of these methods..."` |
+| Qwen key not found | `"Qwen API key not found. Please set it using one of these methods..."` |
+| Invalid/expired key (any provider) | `"Invalid API Key: The [Provider] API key you provided is invalid or has expired."` |
+| Rate limit exceeded | `"Rate Limit Exceeded: You've hit the [Provider] API rate limit."` |
+| Billing issue | `"Billing Issue: Your [Provider] account has insufficient credits or billing issues."` |
+
+## Updating a key at runtime
+
+You can update an API key without restarting the application. `update_api_key()` updates the config, sets the environment variable, and reinitializes the LLMs:
+
+```python
+# Update OpenAI key
+trading_graph.update_api_key("sk-new-key-here", provider="openai")
+
+# Update Anthropic key
+trading_graph.update_api_key("sk-ant-new-key-here", provider="anthropic")
+
+# Update Qwen key
+trading_graph.update_api_key("sk-new-key-here", provider="qwen")
+```
+
+## Web UI: Settings panel
+
+The web interface includes a Settings section where you can update API keys for any provider without restarting the server. The UI calls the API endpoints below automatically.
+
+### API endpoints
+
+**Update a key:**
+
+```bash
+POST /api/update-api-key
+Content-Type: application/json
+
+{
+  "api_key": "sk-...",
+  "provider": "openai"
+}
+```
+
+**Validate the current key:**
+
+```bash
+POST /api/validate-api-key
+Content-Type: application/json
+
+{
+  "provider": "openai"
+}
+```
+
+Response on success:
+
+```json
+{ "valid": true, "message": "OpenAI API key is valid" }
+```
+
+Response on failure:
+
+```json
+{ "valid": false, "error": "Invalid API Key: The OpenAI API key is invalid or has expired." }
+```
+
+**Check whether a key is set:**
+
+```bash
+GET /api/get-api-key-status?provider=openai
+```
+
+```json
+{ "has_key": true, "masked_key": "sk-...abc" }
+```
+
+<Tip>
+  Use `POST /api/validate-api-key` after updating a key to confirm it is accepted before running an analysis.
+</Tip>

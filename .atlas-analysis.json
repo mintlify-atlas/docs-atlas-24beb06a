@@ -1,0 +1,92 @@
+{
+  "projectType": "ai-ml",
+  "projectName": "QuantAgent",
+  "projectDescription": "A price-driven multi-agent LLM system for high-frequency trading that combines technical indicator analysis, chart pattern recognition, and trend detection to generate actionable trade decisions.",
+  "theme": "luma",
+  "primaryColor": "#1E40AF",
+  "lightColor": "#DBEAFE",
+  "darkColor": "#1E3A8A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Concepts",
+            "pages": [
+              "concepts/multi-agent-architecture",
+              "concepts/agent-pipeline",
+              "concepts/technical-analysis"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/web-interface",
+              "guides/programmatic-usage",
+              "guides/llm-providers",
+              "guides/supported-assets"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/overview",
+              "configuration/api-keys",
+              "configuration/model-selection"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/trading-graph",
+              "reference/agents",
+              "reference/technical-tools",
+              "reference/agent-state",
+              "reference/troubleshooting"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Multi-agent LLM pipeline with four specialized agents: Indicator, Pattern, Trend, and Decision",
+    "Technical indicator computation using TA-Lib (RSI, MACD, Stochastic Oscillator, Williams %R, ROC)",
+    "Visual chart pattern recognition via LLM multimodal analysis of candlestick charts",
+    "Trendline detection with support and resistance channel fitting",
+    "Support for multiple LLM providers: OpenAI, Anthropic (Claude), and Qwen",
+    "Flask-based web interface with real-time market data via Yahoo Finance",
+    "Programmatic Python API via the TradingGraph class",
+    "Multi-asset support: stocks, crypto, commodities, indices",
+    "Multiple timeframe analysis from 1-minute to monthly intervals"
+  ],
+  "publicApiSurface": [
+    "TradingGraph.__init__(config=None)",
+    "TradingGraph.graph.invoke(initial_state)",
+    "TradingGraph.update_api_key(api_key, provider='openai')",
+    "TradingGraph.refresh_llms()",
+    "TechnicalTools.compute_rsi(kline_data, period=14)",
+    "TechnicalTools.compute_macd(kline_data, fastperiod=12, slowperiod=26, signalperiod=9)",
+    "TechnicalTools.compute_stoch(kline_data)",
+    "TechnicalTools.compute_roc(kline_data, period=10)",
+    "TechnicalTools.compute_willr(kline_data, period=14)",
+    "TechnicalTools.generate_kline_image(kline_data)",
+    "TechnicalTools.generate_trend_image(kline_data)",
+    "IndicatorAgentState (TypedDict with kline_data, indicator_report, pattern_report, trend_report, final_trade_decision)",
+    "DEFAULT_CONFIG (agent_llm_model, graph_llm_model, agent_llm_provider, graph_llm_provider, temperatures, api keys)",
+    "Flask API: POST /api/analyze",
+    "Flask API: POST /api/update-api-key",
+    "Flask API: POST /api/update-provider",
+    "Flask API: GET /api/assets",
+    "Flask API: POST /api/validate-api-key"
+  ]
+}
